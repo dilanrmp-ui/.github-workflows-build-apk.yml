@@ -17,7 +17,8 @@ jobs:
           gradle-version: '8.9'
       - name: Build release APK
         run: gradle assembleRelease --no-daemon
+        working-directory: PocketLedger
       - uses: actions/upload-artifact@v4
         with:
           name: pocket-ledger-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: PocketLedger/app/build/outputs/apk/release/*.apk
