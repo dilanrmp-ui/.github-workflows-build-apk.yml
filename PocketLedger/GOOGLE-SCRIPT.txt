@@ -1,0 +1,58 @@
+// Pocket Ledger sync for Google Drive.
+// 1. Change the secret word below to your own.
+// 2. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
+// 3. Copy the Web app URL into the app (Settings > Google account sync).
+var SECRET = 'CHANGE-THIS-SECRET-WORD';
+
+function doGet() {
+  return out_({ ok: true, info: 'Pocket Ledger sync is running' });
+}
+
+function doPost(e) {
+  try {
+    var d = JSON.parse(e.postData.contents);
+    if (d.secret !== SECRET) return out_({ ok: false, error: 'secret' });
+    var user = String(d.user || '').replace(/[^a-zA-Z0-9._-]/g, '');
+    if (!user) return out_({ ok: false, error: 'user' });
+    if (d.action === 'put') {
+      if (typeof d.backup !== 'string' || d.backup.indexOf('PL1.') !== 0) {
+        return out_({ ok: false, error: 'format' });
+      }
+      put_('PocketLedger-' + user + '-latest.txt', d.backup);
+      var day = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      put_('PocketLedger-' + user + '-' + day + '.txt', d.backup);
+      clean_(user);
+      return out_({ ok: true });
+    }
+    if (d.action === 'get') {
+      var it = DriveApp.getFilesByName('PocketLedger-' + user + '-latest.txt');
+      return out_({ ok: true, backup: it.hasNext() ? it.next().getBlob().getDataAsString() : '' });
+    }
+    return out_({ ok: false, error: 'action' });
+  } catch (err) {
+    return out_({ ok: false, error: String(err) });
+  }
+}
+
+function put_(name, text) {
+  var it = DriveApp.getFilesByName(name);
+  if (it.hasNext()) {
+    it.next().setContent(text);
+  } else {
+    DriveApp.createFile(name, text, MimeType.PLAIN_TEXT);
+  }
+}
+
+// Keeps one dated copy per day for 14 days.
+function clean_(user) {
+  var cutoff = Date.now() - 14 * 86400000;
+  var it = DriveApp.searchFiles("title contains 'PocketLedger-" + user + "-20'");
+  while (it.hasNext()) {
+    var f = it.next();
+    if (f.getDateCreated().getTime() < cutoff) f.setTrashed(true);
+  }
+}
+
+function out_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
